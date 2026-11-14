@@ -8,7 +8,7 @@
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%23111827'/%3E%3Cpath d='M19 12h19l9 9v31H19z' fill='%23fff'/%3E%3Cpath d='M38 12v10h9' fill='none' stroke='%23f05a47' stroke-width='4'/%3E%3Cpath d='M25 34h16M25 42h12' stroke='%23f05a47' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E" />
     <title>PDF Bench — Local PDF tools</title>
     <link rel="preconnect" href="https://cdn.jsdelivr.net" />
-    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="styles.css?v=2.2" />
     <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
@@ -61,10 +61,26 @@
             <div id="merge-work" class="work-area hidden">
               <div class="work-toolbar"><span id="merge-count">0 files</span><button class="text-button" id="merge-add"><i data-lucide="plus"></i>Add more</button></div>
               <div id="merge-list" class="file-list merge-file-list" aria-live="polite"></div>
+              <div class="merge-summary-bar" id="merge-summary-bar" aria-live="polite" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+                <span class="summary-item highlight" style="display:inline-flex;align-items:center;gap:6px;">
+                  <i data-lucide="scale"></i>
+                  <span>Estimated Output Size: <strong id="merge-est-size">--</strong></span>
+                </span>
+                <span class="summary-dot" aria-hidden="true" style="color:#cbd5e1;font-weight:900;">•</span>
+                <span class="summary-item" style="display:inline-flex;align-items:center;gap:6px;">
+                  <i data-lucide="file-text"></i>
+                  <span>Total Pages: <strong id="merge-total-pages">0 pages</strong></span>
+                </span>
+                <span class="summary-dot" aria-hidden="true" style="color:#cbd5e1;font-weight:900;">•</span>
+                <span class="summary-item" style="display:inline-flex;align-items:center;gap:6px;">
+                  <i data-lucide="files"></i>
+                  <span>Total Files: <strong id="merge-total-docs">0 files</strong></span>
+                </span>
+              </div>
               <div class="merge-footer">
                 <label class="output-name-field" for="merge-output-name">
                   <span>Output filename</span>
-                  <span class="filename-control"><input id="merge-output-name" type="text" value="merged" maxlength="120" autocomplete="off" spellcheck="false" /><span>.pdf</span></span>
+                  <span class="filename-control"><input id="merge-output-name" type="text" value="Resolution of complaints Gujar khan" maxlength="120" autocomplete="off" spellcheck="false" /><span>.pdf</span></span>
                 </label>
                 <button class="primary-button" id="merge-run" disabled><i data-lucide="combine"></i>Merge PDFs</button>
               </div>
@@ -86,14 +102,20 @@
             <div id="remove-work" class="work-area hidden">
               <div class="work-toolbar wrap"><div><strong id="remove-name"></strong><span id="remove-summary" class="muted"></span></div><button class="text-button danger" id="remove-reset"><i data-lucide="x"></i>Change file</button></div>
               <div id="page-grid" class="page-grid" aria-live="polite"></div>
-              <button class="primary-button" id="remove-run" disabled><i data-lucide="file-down"></i>Download edited PDF</button>
+              <div class="tool-footer">
+                <label class="output-name-field" for="remove-output-name">
+                  <span>Output filename</span>
+                  <span class="filename-control"><input id="remove-output-name" type="text" value="Resolution of complaints Gujar khan" maxlength="120" autocomplete="off" spellcheck="false" /><span>.pdf</span></span>
+                </label>
+                <button class="primary-button" id="remove-run" disabled><i data-lucide="file-down"></i>Download edited PDF</button>
+              </div>
             </div>
           </article>
 
           <article class="tool-panel" id="compress-panel" role="tabpanel" aria-labelledby="compress-tab" hidden>
             <div class="panel-heading">
               <div><span class="step">03</span><h2>Compress PDF</h2></div>
-              <p>Add one or more PDFs, choose the compression level, and download one ZIP.</p>
+              <p>Add one or more PDFs, choose the compression level, and download the compressed files.</p>
             </div>
             <div class="dropzone" data-dropzone="compress" tabindex="0" role="button" aria-label="Select a PDF to compress">
               <input id="compress-input" type="file" accept="application/pdf,.pdf" multiple hidden />
@@ -115,7 +137,13 @@
                 <label class="quality-card"><input type="radio" name="quality" value="strong" /><span><strong>Strong</strong><small>Smallest result, softer pages</small></span></label>
               </fieldset>
               <div class="notice"><i data-lucide="info"></i><span>Compression rebuilds pages as images. Text will no longer be selectable.</span></div>
-              <button class="primary-button" id="compress-run"><i data-lucide="file-archive"></i>Compress PDFs &amp; download ZIP</button>
+              <div class="tool-footer">
+                <label class="output-name-field" for="compress-output-name">
+                  <span>Output filename</span>
+                  <span class="filename-control"><input id="compress-output-name" type="text" value="Resolution of complaints Gujar khan" maxlength="120" autocomplete="off" spellcheck="false" /><span id="compress-output-ext">.pdf</span></span>
+                </label>
+                <button class="primary-button" id="compress-run"><i data-lucide="file-down"></i>Compress &amp; download PDF</button>
+              </div>
             </div>
           </article>
         </section>
@@ -133,6 +161,6 @@
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
     <div id="busy" class="busy" hidden><div class="busy-card"><span class="spinner"></span><strong id="busy-title">Working on your PDF…</strong><span id="busy-detail">This can take a moment.</span><div class="progress-track"><span id="busy-progress"></span></div></div></div>
 
-    <script type="module" src="app.js"></script>
+    <script type="module" src="app.js?v=2.2"></script>
   </body>
 </html>

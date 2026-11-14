@@ -29,7 +29,8 @@ It is designed to be simple enough for everyday users while still providing usef
 - Drag and drop files to change their merge order.
 - Use move-up and move-down buttons on mobile or with a keyboard.
 - Remove unwanted files before merging.
-- Choose a custom filename for the merged PDF.
+- Choose a custom filename for the merged PDF (default: `Resolution of complaints Gujar khan`).
+- View a live estimated output file size and total page count before merging.
 - Preserve the displayed file sequence in the downloaded document.
 
 ### Remove PDF pages
@@ -37,15 +38,18 @@ It is designed to be simple enough for everyday users while still providing usef
 - Upload a PDF and view thumbnails of all its pages.
 - Click individual pages to mark them for removal.
 - See how many pages are selected before processing.
+- Choose a custom filename for the edited PDF (default: `Resolution of complaints Gujar khan`).
 - Download a new PDF containing only the pages you kept.
 
 ### Compress PDFs
 
-- Upload multiple PDF files in one batch.
+- Upload multiple PDF files in one batch or a single document.
 - Choose between **Light**, **Balanced**, and **Strong** compression.
 - Add more files or remove individual files from the queue.
 - Compress every selected document locally in the browser.
-- Download all compressed PDFs together in one ZIP archive.
+- Choose a custom output filename (default: `Resolution of complaints Gujar khan`).
+- Download a single compressed PDF directly as a `.pdf` file without ZIP wrapping.
+- Download multiple compressed PDFs packaged together in one ZIP archive.
 - Automatically handle duplicate output filenames.
 
 ### Privacy and usability
@@ -116,7 +120,7 @@ Then open [http://localhost:4173](http://localhost:4173).
 2. Drop two or more PDFs into the upload area, or click it to choose files.
 3. Check each document using its first-page preview.
 4. Drag the files into the desired sequence. The numbered badges show the final order.
-5. Enter a name in the **Output filename** field.
+5. Enter or review the name in the **Output filename** field (default: `Resolution of complaints Gujar khan`).
 6. Select **Merge PDFs** to download the result.
 
 ### Remove pages from a PDF
@@ -125,16 +129,18 @@ Then open [http://localhost:4173](http://localhost:4173).
 2. Upload one PDF.
 3. Click every page that you want to remove.
 4. Review the selection count.
-5. Select **Download edited PDF**.
+5. Enter or review the name in the **Output filename** field (default: `Resolution of complaints Gujar khan`).
+6. Select **Download edited PDF**.
 
-### Compress multiple PDFs
+### Compress PDFs
 
 1. Select **Compress PDF**.
 2. Upload one or more PDF files.
 3. Add or remove files until the queue is correct.
 4. Choose a compression level.
-5. Select **Compress PDFs & download ZIP**.
-6. Open `compressed-pdfs.zip` to access the compressed documents.
+5. Enter or review the name in the **Output filename** field (default: `Resolution of complaints Gujar khan`).
+6. Select **Compress & download PDF** (for 1 file) or **Compress PDFs & download ZIP** (for multiple files).
+7. If compressing a single document, your PDF downloads immediately as a `.pdf` file. If compressing multiple files, they download bundled into a ZIP archive.
 
 ## Compression levels
 

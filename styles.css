@@ -84,8 +84,16 @@ button { color: inherit; }
 .icon-button:disabled { opacity: .28; cursor: not-allowed; }
 .row-actions { display: flex; align-items: center; gap: 2px; }
 .row-actions .icon-button { width: 30px; height: 30px; }
-.merge-footer { display: grid; grid-template-columns: minmax(220px, .7fr) minmax(260px, 1fr); gap: 16px; align-items: end; margin-top: 22px; }
+.merge-footer, .tool-footer { display: grid; grid-template-columns: minmax(220px, .7fr) minmax(260px, 1fr); gap: 16px; align-items: end; margin-top: 18px; }
 .output-name-field { display: flex; flex-direction: column; gap: 7px; color: var(--ink); font-size: .84rem; font-weight: 800; }
+.merge-summary-bar { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; background: white; border: 1px solid var(--line); border-radius: 11px; padding: 12px 18px; margin: 18px 0 16px; font-size: .88rem; color: var(--muted); box-shadow: 0 2px 8px rgba(17, 24, 39, 0.03); }
+.summary-item { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.summary-item svg { width: 17px; height: 17px; flex-shrink: 0; color: #64748b; }
+.summary-item.highlight { color: var(--ink); font-weight: 600; }
+.summary-item.highlight svg { color: var(--coral); }
+.summary-item strong { color: var(--ink); font-weight: 800; }
+.summary-item.highlight strong { color: var(--coral-dark); font-size: .95rem; font-weight: 900; }
+.summary-dot { color: #cbd5e1; font-weight: 900; user-select: none; }
 .filename-control { min-height: 50px; display: flex; align-items: center; overflow: hidden; border: 1px solid #cdd3dd; border-radius: 11px; background: white; transition: border-color .15s, box-shadow .15s; }
 .filename-control:focus-within { border-color: var(--coral); box-shadow: 0 0 0 3px rgba(240,90,71,.12); }
 .filename-control input { min-width: 0; flex: 1; height: 48px; padding: 0 4px 0 14px; border: 0; outline: 0; color: var(--ink); background: transparent; font-size: .95rem; }
@@ -153,7 +161,8 @@ footer span:first-child { color: var(--ink); font-weight: 800; }
   .file-row > .muted { display: none; }
   .merge-preview { width: 56px; height: 76px; }
   .order-badge { min-width: 21px; height: 21px; font-size: .65rem; }
-  .merge-footer { grid-template-columns: 1fr; }
+  .merge-footer, .tool-footer { grid-template-columns: 1fr; }
+  .merge-summary-bar { gap: 8px 12px; padding: 10px 14px; font-size: .82rem; }
   .compress-file-row { grid-template-columns: 36px minmax(0, 1fr) 34px; gap: 9px; }
   .compress-file-row > .muted { display: none; }
   .toolbar-actions { gap: 5px; }

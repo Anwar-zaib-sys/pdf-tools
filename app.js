@@ -20,6 +20,15 @@ const formatBytes = (bytes) => {
   return `${(bytes / 1024 ** index).toFixed(index ? 1 : 0)} ${units[index]}`;
 };
 const safeName = (name, suffix) => `${name.replace(/\.pdf$/i, "")}${suffix}.pdf`;
+const DEFAULT_OUTPUT_NAME = "Resolution of complaints Gujar khan";
+const sanitizeBaseName = (raw, fallback = DEFAULT_OUTPUT_NAME) => {
+  const cleaned = (raw || "")
+    .replace(/\.(pdf|zip)$/i, "")
+    .replace(/[\\/:*?\"<>|\u0000-\u001F]/g, "-")
+    .replace(/[. ]+$/g, "")
+    .trim();
+  return cleaned || fallback;
+};
 
 function toast(message, type = "normal") {
   const element = $("#toast");
@@ -166,10 +175,24 @@ function renderMergeList() {
     list.appendChild(row);
   });
   const count = state.mergeFiles.length;
-  $("#merge-count").textContent = `${count} file${count === 1 ? "" : "s"}`;
+  const totalBytes = state.mergeFiles.reduce((sum, item) => sum + (item.file?.size || 0), 0);
+  const totalPages = state.mergeFiles.reduce((sum, item) => sum + (item.pageCount || 0), 0);
+  const estSizeStr = totalBytes > 0 ? `~${formatBytes(totalBytes)}` : "--";
+
+  $("#merge-count").textContent = `${count} file${count === 1 ? "" : "s"}${count > 0 ? ` · ${totalPages} page${totalPages === 1 ? "" : "s"}` : ""}`;
   $("#merge-run").disabled = count < 2;
   $("#merge-work").classList.toggle("hidden", count === 0);
   $("[data-dropzone='merge']").classList.toggle("hidden", count > 0);
+
+  const estSizeEl = $("#merge-est-size");
+  if (estSizeEl) estSizeEl.textContent = estSizeStr;
+
+  const totalPagesEl = $("#merge-total-pages");
+  if (totalPagesEl) totalPagesEl.textContent = `${totalPages} page${totalPages === 1 ? "" : "s"}`;
+
+  const totalDocsEl = $("#merge-total-docs");
+  if (totalDocsEl) totalDocsEl.textContent = `${count} file${count === 1 ? "" : "s"}`;
+
   window.lucide?.createIcons();
 }
 
@@ -202,8 +225,9 @@ async function mergePdfs() {
     output.setProducer("PDF Bench");
     updateBusy("Creating your download…", 92);
     const filename = getMergeOutputName();
-    downloadBytes(await output.save({ useObjectStreams: true }), filename);
-    toast("Merged PDF downloaded.");
+    const bytes = await output.save({ useObjectStreams: true });
+    downloadBytes(bytes, filename);
+    toast(`Merged PDF downloaded (${formatBytes(bytes.byteLength)}).`);
   } catch (error) {
     console.error(error); toast("The PDFs could not be merged. Password-protected files are not supported.", "error");
   } finally { setBusy(false); }
@@ -211,14 +235,25 @@ async function mergePdfs() {
 
 function getMergeOutputName() {
   const input = $("#merge-output-name");
-  const cleaned = input.value
-    .replace(/\.pdf$/i, "")
-    .replace(/[\\/:*?\"<>|\u0000-\u001F]/g, "-")
-    .replace(/[. ]+$/g, "")
-    .trim();
-  const base = cleaned || "merged";
+  const base = sanitizeBaseName(input.value);
   input.value = base;
   return `${base}.pdf`;
+}
+
+function getRemoveOutputName() {
+  const input = $("#remove-output-name");
+  const base = sanitizeBaseName(input.value);
+  input.value = base;
+  return `${base}.pdf`;
+}
+
+function getCompressOutputName() {
+  const input = $("#compress-output-name");
+  const isMultiple = state.compressFiles.length > 1;
+  const ext = isMultiple ? ".zip" : ".pdf";
+  const base = sanitizeBaseName(input.value);
+  input.value = base;
+  return `${base}${ext}`;
 }
 
 async function loadRemoveFile(files) {
@@ -291,7 +326,8 @@ async function removePages() {
     pages.forEach((page) => output.addPage(page));
     output.setProducer("PDF Bench");
     updateBusy("Creating your download…", 90);
-    downloadBytes(await output.save({ useObjectStreams: true }), safeName(state.removeFile.name, "-edited"));
+    const filename = getRemoveOutputName();
+    downloadBytes(await output.save({ useObjectStreams: true }), filename);
     toast(`Downloaded with ${state.removedPages.size} page${state.removedPages.size === 1 ? "" : "s"} removed.`);
   } catch (error) {
     console.error(error); toast("The edited PDF could not be created.", "error");
@@ -329,6 +365,18 @@ function renderCompressFiles() {
   $("#compress-work").classList.toggle("hidden", count === 0);
   $("[data-dropzone='compress']").classList.toggle("hidden", count > 0);
   $("#compress-run").disabled = count === 0;
+
+  const extEl = $("#compress-output-ext");
+  if (extEl) extEl.textContent = count > 1 ? ".zip" : ".pdf";
+
+  const runBtn = $("#compress-run");
+  if (runBtn) {
+    if (count > 1) {
+      runBtn.innerHTML = `<i data-lucide="file-archive"></i>Compress PDFs &amp; download ZIP`;
+    } else {
+      runBtn.innerHTML = `<i data-lucide="file-down"></i>Compress &amp; download PDF`;
+    }
+  }
   window.lucide?.createIcons();
 }
 
@@ -345,28 +393,50 @@ async function compressPdfs() {
     balanced: { scale: 1.15, quality: .68 },
     strong: { scale: .88, quality: .5 },
   }[preset];
-  setBusy(true, "Compressing PDFs…", "Preparing the first document.", 4);
+  const isMultiple = state.compressFiles.length > 1;
+  setBusy(
+    true,
+    isMultiple ? "Compressing PDFs…" : "Compressing PDF…",
+    isMultiple ? "Preparing the first document." : "Preparing the document.",
+    4
+  );
   try {
-    const zip = new window.JSZip();
-    const usedNames = new Set();
-    for (let fileIndex = 0; fileIndex < state.compressFiles.length; fileIndex++) {
-      const { file } = state.compressFiles[fileIndex];
-      updateBusy(`Opening ${file.name}`, 5 + fileIndex / state.compressFiles.length * 78);
-      const result = await compressOnePdf(file, settings, (pageNumber, pageTotal) => {
-        const fileProgress = (pageNumber / pageTotal) / state.compressFiles.length;
-        updateBusy(`Compressing ${file.name} — page ${pageNumber} of ${pageTotal}`, 5 + (fileIndex / state.compressFiles.length + fileProgress) * 78);
+    if (isMultiple) {
+      const zip = new window.JSZip();
+      const usedNames = new Set();
+      for (let fileIndex = 0; fileIndex < state.compressFiles.length; fileIndex++) {
+        const { file } = state.compressFiles[fileIndex];
+        updateBusy(`Opening ${file.name}`, 5 + (fileIndex / state.compressFiles.length) * 78);
+        const result = await compressOnePdf(file, settings, (pageNumber, pageTotal) => {
+          const fileProgress = (pageNumber / pageTotal) / state.compressFiles.length;
+          updateBusy(`Compressing ${file.name} — page ${pageNumber} of ${pageTotal}`, 5 + (fileIndex / state.compressFiles.length + fileProgress) * 78);
+        });
+        zip.file(uniqueZipName(safeName(file.name, "-compressed"), usedNames), result);
+      }
+      updateBusy("Packaging compressed PDFs into a ZIP…", 88);
+      const archive = await zip.generateAsync({ type: "uint8array", compression: "DEFLATE", compressionOptions: { level: 6 } }, (metadata) => {
+        updateBusy(`Creating ZIP — ${Math.round(metadata.percent)}%`, 88 + metadata.percent * .12);
       });
-      zip.file(uniqueZipName(safeName(file.name, "-compressed"), usedNames), result);
+      const filename = getCompressOutputName();
+      downloadBytes(archive, filename, "application/zip");
+      toast(`${state.compressFiles.length} compressed PDFs downloaded in one ZIP.`);
+    } else {
+      const { file } = state.compressFiles[0];
+      updateBusy(`Opening ${file.name}`, 10);
+      const result = await compressOnePdf(file, settings, (pageNumber, pageTotal) => {
+        updateBusy(`Compressing ${file.name} — page ${pageNumber} of ${pageTotal}`, 10 + (pageNumber / pageTotal) * 80);
+      });
+      updateBusy("Creating your download…", 95);
+      const filename = getCompressOutputName();
+      downloadBytes(result, filename, "application/pdf");
+      toast("Compressed PDF downloaded.");
     }
-    updateBusy("Packaging compressed PDFs into a ZIP…", 88);
-    const archive = await zip.generateAsync({ type: "uint8array", compression: "DEFLATE", compressionOptions: { level: 6 } }, (metadata) => {
-      updateBusy(`Creating ZIP — ${Math.round(metadata.percent)}%`, 88 + metadata.percent * .12);
-    });
-    downloadBytes(archive, "compressed-pdfs.zip", "application/zip");
-    toast(`${state.compressFiles.length} compressed PDF${state.compressFiles.length === 1 ? "" : "s"} downloaded in one ZIP.`);
   } catch (error) {
-    console.error(error); toast("The PDFs could not be compressed. Password-protected files are not supported.", "error");
-  } finally { setBusy(false); }
+    console.error(error);
+    toast(`The PDF${isMultiple ? "s" : ""} could not be compressed. Password-protected files are not supported.`, "error");
+  } finally {
+    setBusy(false);
+  }
 }
 
 async function compressOnePdf(file, settings, onProgress) {
@@ -420,9 +490,13 @@ $("#merge-output-name").addEventListener("blur", getMergeOutputName);
 $("#merge-output-name").addEventListener("focus", (event) => event.target.select(), { once: true });
 $("#remove-reset").addEventListener("click", resetRemove);
 $("#remove-run").addEventListener("click", removePages);
+$("#remove-output-name").addEventListener("blur", getRemoveOutputName);
+$("#remove-output-name").addEventListener("focus", (event) => event.target.select(), { once: true });
 $("#compress-reset").addEventListener("click", resetCompress);
 $("#compress-add").addEventListener("click", () => $("#compress-input").click());
 $("#compress-run").addEventListener("click", compressPdfs);
+$("#compress-output-name").addEventListener("blur", getCompressOutputName);
+$("#compress-output-name").addEventListener("focus", (event) => event.target.select(), { once: true });
 $$(`input[name="quality"]`).forEach((input) => input.addEventListener("change", () => {
   $$(".quality-card").forEach((card) => card.classList.toggle("selected", card.contains($("input[name='quality']:checked"))));
 }));
