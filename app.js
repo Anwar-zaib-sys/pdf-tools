@@ -175,9 +175,38 @@ function renderMergeList() {
     list.appendChild(row);
   });
   const count = state.mergeFiles.length;
+  updateMergeSummary();
+}
+
+function estimateMergedSize(totalBytes, totalPages, compressionMode = "none") {
+  if (totalBytes <= 0) return "--";
+  if (compressionMode === "none") {
+    return `~${formatBytes(totalBytes)}`;
+  }
+  let ratio = 1;
+  let typicalPerPage = 160 * 1024;
+  if (compressionMode === "light") {
+    ratio = 0.65;
+    typicalPerPage = 175 * 1024;
+  } else if (compressionMode === "balanced") {
+    ratio = 0.42;
+    typicalPerPage = 95 * 1024;
+  } else if (compressionMode === "strong") {
+    ratio = 0.22;
+    typicalPerPage = 50 * 1024;
+  }
+  const fromRatio = totalBytes * ratio;
+  const fromPages = totalPages > 0 ? totalPages * typicalPerPage : fromRatio;
+  const estBytes = Math.max(15 * 1024, Math.round(Math.min(fromRatio, fromPages * 1.25)));
+  return `~${formatBytes(estBytes)}`;
+}
+
+function updateMergeSummary() {
+  const count = state.mergeFiles.length;
   const totalBytes = state.mergeFiles.reduce((sum, item) => sum + (item.file?.size || 0), 0);
   const totalPages = state.mergeFiles.reduce((sum, item) => sum + (item.pageCount || 0), 0);
-  const estSizeStr = totalBytes > 0 ? `~${formatBytes(totalBytes)}` : "--";
+  const compressionMode = $("input[name='merge-compression']:checked")?.value || "none";
+  const estSizeStr = estimateMergedSize(totalBytes, totalPages, compressionMode);
 
   $("#merge-count").textContent = `${count} file${count === 1 ? "" : "s"}${count > 0 ? ` · ${totalPages} page${totalPages === 1 ? "" : "s"}` : ""}`;
   $("#merge-run").disabled = count < 2;
@@ -192,6 +221,15 @@ function renderMergeList() {
 
   const totalDocsEl = $("#merge-total-docs");
   if (totalDocsEl) totalDocsEl.textContent = `${count} file${count === 1 ? "" : "s"}`;
+
+  const mergeRunBtn = $("#merge-run");
+  if (mergeRunBtn) {
+    if (compressionMode !== "none") {
+      mergeRunBtn.innerHTML = `<i data-lucide="combine"></i>Merge &amp; Compress PDFs`;
+    } else {
+      mergeRunBtn.innerHTML = `<i data-lucide="combine"></i>Merge PDFs`;
+    }
+  }
 
   window.lucide?.createIcons();
 }
@@ -210,27 +248,53 @@ function syncMergeOrder() {
 
 async function mergePdfs() {
   if (state.mergeFiles.length < 2) return;
-  setBusy(true, "Merging PDFs…", "Preparing the first file.", 8);
+  const compressionMode = $("input[name='merge-compression']:checked")?.value || "none";
+  const isCompressed = compressionMode !== "none";
+
+  setBusy(
+    true,
+    isCompressed ? "Merging & Compressing PDFs…" : "Merging PDFs…",
+    "Preparing documents.",
+    6
+  );
   try {
     syncMergeOrder();
     const output = await PDFDocument.create();
     for (let index = 0; index < state.mergeFiles.length; index++) {
       const item = state.mergeFiles[index];
-      updateBusy(`Adding ${item.file.name}`, 12 + (index / state.mergeFiles.length) * 72);
+      updateBusy(`Adding ${item.file.name}`, 8 + (index / state.mergeFiles.length) * (isCompressed ? 35 : 78));
       const source = await PDFDocument.load(await item.file.arrayBuffer(), { ignoreEncryption: true });
       const pages = await output.copyPages(source, source.getPageIndices());
       pages.forEach((page) => output.addPage(page));
     }
     output.setTitle("Merged PDF");
     output.setProducer("PDF Bench");
-    updateBusy("Creating your download…", 92);
+
+    let finalBytes = await output.save({ useObjectStreams: true });
+
+    if (isCompressed) {
+      const settings = {
+        light: { scale: 1.45, quality: .82 },
+        balanced: { scale: 1.15, quality: .68 },
+        strong: { scale: .88, quality: .5 },
+      }[compressionMode];
+
+      updateBusy(`Compressing merged PDF (${compressionMode})…`, 46);
+      finalBytes = await compressPdfData(finalBytes, settings, (pageNumber, pageTotal) => {
+        updateBusy(`Compressing merged page ${pageNumber} of ${pageTotal} (${compressionMode})`, 46 + (pageNumber / pageTotal) * 46);
+      });
+    }
+
+    updateBusy("Creating your download…", 95);
     const filename = getMergeOutputName();
-    const bytes = await output.save({ useObjectStreams: true });
-    downloadBytes(bytes, filename);
-    toast(`Merged PDF downloaded (${formatBytes(bytes.byteLength)}).`);
+    downloadBytes(finalBytes, filename, "application/pdf");
+    toast(`Merged${isCompressed ? " & compressed" : ""} PDF downloaded (${formatBytes(finalBytes.byteLength)}).`);
   } catch (error) {
-    console.error(error); toast("The PDFs could not be merged. Password-protected files are not supported.", "error");
-  } finally { setBusy(false); }
+    console.error(error);
+    toast("The PDFs could not be merged. Password-protected files are not supported.", "error");
+  } finally {
+    setBusy(false);
+  }
 }
 
 function getMergeOutputName() {
@@ -439,13 +503,13 @@ async function compressPdfs() {
   }
 }
 
-async function compressOnePdf(file, settings, onProgress) {
-  const sourceBytes = new Uint8Array(await file.arrayBuffer());
+async function compressPdfData(bytes, settings, onProgress) {
+  const sourceBytes = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   const source = await pdfjsLib.getDocument({ data: sourceBytes }).promise;
   const output = await PDFDocument.create();
   output.setProducer("PDF Bench");
   for (let pageNumber = 1; pageNumber <= source.numPages; pageNumber++) {
-    onProgress(pageNumber, source.numPages);
+    onProgress?.(pageNumber, source.numPages);
     const page = await source.getPage(pageNumber);
     const viewport = page.getViewport({ scale: settings.scale });
     const pageSize = page.getViewport({ scale: 1 });
@@ -465,6 +529,10 @@ async function compressOnePdf(file, settings, onProgress) {
   }
   await source.destroy();
   return output.save({ useObjectStreams: true });
+}
+
+async function compressOnePdf(file, settings, onProgress) {
+  return compressPdfData(await file.arrayBuffer(), settings, onProgress);
 }
 
 function uniqueZipName(filename, usedNames) {
@@ -499,5 +567,9 @@ $("#compress-output-name").addEventListener("blur", getCompressOutputName);
 $("#compress-output-name").addEventListener("focus", (event) => event.target.select(), { once: true });
 $$(`input[name="quality"]`).forEach((input) => input.addEventListener("change", () => {
   $$(".quality-card").forEach((card) => card.classList.toggle("selected", card.contains($("input[name='quality']:checked"))));
+}));
+$$(`input[name="merge-compression"]`).forEach((input) => input.addEventListener("change", () => {
+  $$(".comp-radio").forEach((card) => card.classList.toggle("selected", card.contains($("input[name='merge-compression']:checked"))));
+  updateMergeSummary();
 }));
 window.lucide?.createIcons();

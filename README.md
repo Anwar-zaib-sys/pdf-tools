@@ -31,6 +31,7 @@ It is designed to be simple enough for everyday users while still providing usef
 - Remove unwanted files before merging.
 - Choose a custom filename for the merged PDF (default: `Resolution of complaints Gujar khan`).
 - View a live estimated output file size and total page count before merging.
+- Optionally compress the merged output file (None, Light, Balanced, Strong) with real-time size re-estimation.
 - Preserve the displayed file sequence in the downloaded document.
 
 ### Remove PDF pages
