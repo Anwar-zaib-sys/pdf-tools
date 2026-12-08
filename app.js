@@ -370,6 +370,23 @@ function updateRemoveSummary() {
   const removed = state.removedPages.size;
   $("#remove-summary").textContent = `${formatBytes(state.removeFile?.size || 0)} · ${total} pages · ${removed} selected for removal`;
   $("#remove-run").disabled = removed === 0 || removed >= total;
+  $("#remove-clear").disabled = removed === 0;
+  const allBtn = $("#remove-select-all");
+  allBtn.disabled = total === 0 || removed === total;
+  if (total > 0 && removed >= total) {
+    $("#remove-summary").textContent += " · at least one page must remain";
+  }
+}
+
+function setAllRemovedPages(selected) {
+  const total = state.removePdf?.numPages || 0;
+  state.removedPages.clear();
+  if (selected) for (let i = 0; i < total; i++) state.removedPages.add(i);
+  $$("#page-grid .page-card").forEach((card) => {
+    card.classList.toggle("removed", selected);
+    card.setAttribute("aria-pressed", String(selected));
+  });
+  updateRemoveSummary();
 }
 
 function resetRemove() {
@@ -558,6 +575,8 @@ $("#merge-output-name").addEventListener("blur", getMergeOutputName);
 $("#merge-output-name").addEventListener("focus", (event) => event.target.select(), { once: true });
 $("#remove-reset").addEventListener("click", resetRemove);
 $("#remove-run").addEventListener("click", removePages);
+$("#remove-select-all").addEventListener("click", () => setAllRemovedPages(true));
+$("#remove-clear").addEventListener("click", () => setAllRemovedPages(false));
 $("#remove-output-name").addEventListener("blur", getRemoveOutputName);
 $("#remove-output-name").addEventListener("focus", (event) => event.target.select(), { once: true });
 $("#compress-reset").addEventListener("click", resetCompress);
