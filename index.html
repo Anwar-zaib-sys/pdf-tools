@@ -11,7 +11,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
     <link rel="preconnect" href="https://cdn.jsdelivr.net" />
-    <link rel="stylesheet" href="styles.css?v=3.0" />
+    <link rel="stylesheet" href="styles.css?v=3.2" />
     <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
@@ -46,6 +46,10 @@
           <button class="tool-tab" role="tab" aria-selected="false" aria-controls="compress-panel" id="compress-tab" data-tool="compress">
             <span class="tab-icon blue"><i data-lucide="minimize-2"></i></span>
             <span><strong>Compress PDF</strong><small>Reduce the file size</small></span>
+          </button>
+          <button class="tool-tab" role="tab" aria-selected="false" aria-controls="docx-panel" id="docx-tab" data-tool="docx">
+            <span class="tab-icon violet"><i data-lucide="file-type-2"></i></span>
+            <span><strong>PDF to Word</strong><small>Convert to editable DOCX</small></span>
           </button>
         </nav>
 
@@ -174,6 +178,38 @@
               </div>
             </div>
           </article>
+          <article class="tool-panel" id="docx-panel" role="tabpanel" aria-labelledby="docx-tab" hidden>
+            <div class="panel-heading">
+              <div><span class="step">04</span><h2>PDF to Word</h2></div>
+              <p>Select one PDF and download it as an editable .docx document.</p>
+            </div>
+            <div class="dropzone" data-dropzone="docx" tabindex="0" role="button" aria-label="Select a PDF to convert">
+              <input id="docx-input" type="file" accept="application/pdf,.pdf" hidden />
+              <div class="drop-icon"><i data-lucide="file-up"></i></div>
+              <strong>Drop one PDF here</strong>
+              <span>or click to choose a file</span>
+              <small>PDF files only</small>
+            </div>
+            <div id="docx-work" class="work-area hidden">
+              <div class="work-toolbar">
+                <span id="docx-summary">1 file</span>
+                <button class="text-button danger" id="docx-reset"><i data-lucide="x"></i>Change file</button>
+              </div>
+              <div class="compress-file-row">
+                <span class="pdf-badge">PDF</span>
+                <span class="file-meta"><strong id="docx-name"></strong><span class="muted" id="docx-meta"></span></span>
+                <span></span><span></span>
+              </div>
+              <div class="notice"><i data-lucide="info"></i><span>Text is converted into editable paragraphs. Complex layouts, tables and fonts may differ. Pages with no text (scans) are inserted as images.</span></div>
+              <div class="tool-footer">
+                <label class="output-name-field" for="docx-output-name">
+                  <span>Output filename</span>
+                  <span class="filename-control"><input id="docx-output-name" type="text" value="Resolution of complaints Gujar khan" maxlength="120" autocomplete="off" spellcheck="false" /><span>.docx</span></span>
+                </label>
+                <button class="primary-button" id="docx-run"><i data-lucide="file-type-2"></i>Convert &amp; download DOCX</button>
+              </div>
+            </div>
+          </article>
         </section>
 
         <section class="trust-strip" aria-label="Privacy and compatibility">
@@ -189,7 +225,8 @@
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
     <div id="busy" class="busy" hidden><div class="busy-card"><span class="spinner"></span><strong id="busy-title">Working on your PDF…</strong><span id="busy-detail">This can take a moment.</span><div class="progress-track"><span id="busy-progress"></span></div></div></div>
 
-    <script type="module" src="app.js?v=3.1"></script>
+    <script type="module" src="app.js?v=3.2"></script>
   </body>
 </html>
+
 

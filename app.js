@@ -592,3 +592,181 @@ $$(`input[name="merge-compression"]`).forEach((input) => input.addEventListener(
   updateMergeSummary();
 }));
 window.lucide?.createIcons();
+
+/* ---------- PDF to Word (DOCX) ---------- */
+state.docxFile = null;
+state.docxPages = 0;
+
+const xmlEscape = (text) => text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "");
+
+async function loadDocxFile(files) {
+  if (!files.length) return;
+  const file = files[0];
+  setBusy(true, "Opening PDF…", "Reading page count.", 30);
+  try {
+    const doc = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+    state.docxFile = file;
+    state.docxPages = doc.numPages;
+    await doc.destroy();
+    $("#docx-name").textContent = file.name;
+    $("#docx-meta").textContent = `${formatBytes(file.size)} · ${state.docxPages} page${state.docxPages === 1 ? "" : "s"}`;
+    $("#docx-summary").textContent = "1 file ready to convert";
+    $("[data-dropzone='docx']").classList.add("hidden");
+    $("#docx-work").classList.remove("hidden");
+    window.lucide?.createIcons();
+  } catch (error) {
+    console.error(error);
+    toast("That PDF could not be opened. It may be encrypted or damaged.", "error");
+  } finally { setBusy(false); }
+}
+
+function resetDocx() {
+  state.docxFile = null;
+  state.docxPages = 0;
+  $("#docx-work").classList.add("hidden");
+  $("[data-dropzone='docx']").classList.remove("hidden");
+}
+
+function getDocxOutputName() {
+  const input = $("#docx-output-name");
+  const base = sanitizeBaseName(input.value.replace(/\.docx$/i, ""));
+  input.value = base;
+  return `${base}.docx`;
+}
+
+// Turn pdf.js text items of one page into paragraphs of { text, size }.
+function buildParagraphs(items) {
+  const entries = items
+    .filter((item) => item.str !== undefined && item.transform)
+    .map((item) => ({
+      str: item.str,
+      x: item.transform[4],
+      y: item.transform[5],
+      size: Math.abs(item.transform[3]) || item.height || 11,
+      width: item.width || 0,
+      eol: item.hasEOL,
+    }));
+  // Group into lines by baseline.
+  const lines = [];
+  entries.forEach((entry) => {
+    if (!entry.str.trim()) return;
+    const line = lines.find((l) => Math.abs(l.y - entry.y) < Math.max(2, entry.size * 0.45));
+    if (line) line.items.push(entry); else lines.push({ y: entry.y, items: [entry] });
+  });
+  lines.sort((a, b) => b.y - a.y);
+  lines.forEach((line) => {
+    line.items.sort((a, b) => a.x - b.x);
+    let text = "";
+    let prev = null;
+    line.items.forEach((item) => {
+      if (prev) {
+        const gap = item.x - (prev.x + prev.width);
+        if (gap > item.size * 0.15 && !text.endsWith(" ") && !item.str.startsWith(" ")) text += " ";
+      }
+      text += item.str;
+      prev = item;
+    });
+    line.text = text.trim();
+    line.size = Math.max(...line.items.map((i) => i.size));
+    line.x = line.items[0].x;
+  });
+  // Merge lines into paragraphs by vertical gap.
+  const paragraphs = [];
+  let current = null;
+  let lastLine = null;
+  lines.forEach((line) => {
+    if (!line.text) return;
+    const gap = lastLine ? lastLine.y - line.y : Infinity;
+    const sameBlock = lastLine && gap < lastLine.size * 1.7 && Math.abs(line.size - lastLine.size) < 1.5;
+    if (current && sameBlock) {
+      current.text += (current.text.endsWith("-") ? "" : " ") + line.text;
+    } else {
+      current = { text: line.text, size: line.size, indent: line.x };
+      paragraphs.push(current);
+    }
+    lastLine = line;
+  });
+  return paragraphs;
+}
+
+async function pageToJpeg(page, targetWidthPx = 1400) {
+  const natural = page.getViewport({ scale: 1 });
+  const scale = Math.min(2.5, targetWidthPx / natural.width);
+  const viewport = page.getViewport({ scale });
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.ceil(viewport.width);
+  canvas.height = Math.ceil(viewport.height);
+  const context = canvas.getContext("2d", { alpha: false });
+  context.fillStyle = "white";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  await page.render({ canvasContext: context, viewport }).promise;
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+  if (!blob) throw new Error("Image conversion failed");
+  return { bytes: new Uint8Array(await blob.arrayBuffer()), width: canvas.width, height: canvas.height };
+}
+
+async function convertPdfToDocx(file, onProgress) {
+  const source = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  const body = [];
+  const images = [];
+  let pageW = 612, pageH = 792;
+  for (let n = 1; n <= source.numPages; n++) {
+    onProgress(n, source.numPages);
+    const page = await source.getPage(n);
+    const size = page.getViewport({ scale: 1 });
+    if (n === 1) { pageW = size.width; pageH = size.height; }
+    const content = await page.getTextContent();
+    const paragraphs = buildParagraphs(content.items);
+    const charCount = paragraphs.reduce((sum, p) => sum + p.text.length, 0);
+    if (charCount < 10) {
+      // Scanned / image-only page: embed it as a picture.
+      const img = await pageToJpeg(page);
+      const index = images.length + 1;
+      images.push({ id: `rIdImg${index}`, name: `page${index}.jpg`, bytes: img.bytes });
+      const maxW = pageW - 72, maxH = pageH - 72;
+      const ratio = Math.min(maxW / img.width, maxH / img.height);
+      const cx = Math.round(img.width * ratio * 12700), cy = Math.round(img.height * ratio * 12700);
+      body.push(`<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${index}" name="Page ${n}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${index}" name="${images[index - 1].name}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${images[index - 1].id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`);
+    } else {
+      const minX = Math.min(...paragraphs.map((p) => p.indent));
+      paragraphs.forEach((p) => {
+        const halfPts = Math.max(16, Math.min(72, Math.round(p.size * 2)));
+        const indent = Math.max(0, Math.min(Math.round((p.indent - minX) * 20), 4000));
+        body.push(`<w:p><w:pPr><w:spacing w:after="120"/>${indent > 200 ? `<w:ind w:left="${indent}"/>` : ""}</w:pPr><w:r><w:rPr><w:sz w:val="${halfPts}"/></w:rPr><w:t xml:space="preserve">${xmlEscape(p.text)}</w:t></w:r></w:p>`);
+      });
+    }
+    if (n < source.numPages) body.push('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
+    page.cleanup();
+  }
+  await source.destroy();
+
+  const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"';
+  const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${ns}><w:body>${body.join("")}<w:sectPr><w:pgSz w:w="${Math.round(pageW * 20)}" w:h="${Math.round(pageH * 20)}"/><w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720" w:header="360" w:footer="360" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+  const zip = new window.JSZip();
+  zip.file("[Content_Types].xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`);
+  zip.file("_rels/.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`);
+  zip.file("word/_rels/document.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${images.map((i) => `<Relationship Id="${i.id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${i.name}"/>`).join("")}</Relationships>`);
+  zip.file("word/document.xml", documentXml);
+  images.forEach((i) => zip.file(`word/media/${i.name}`, i.bytes));
+  return zip.generateAsync({ type: "uint8array", compression: "DEFLATE", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
+}
+
+async function runDocxConversion() {
+  if (!state.docxFile) return;
+  setBusy(true, "Converting to Word…", "Reading the first page.", 5);
+  try {
+    const bytes = await convertPdfToDocx(state.docxFile, (n, total) => updateBusy(`Converting page ${n} of ${total}`, 5 + (n / total) * 88));
+    updateBusy("Creating your download…", 97);
+    downloadBytes(bytes, getDocxOutputName(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+    toast(`Word document downloaded (${formatBytes(bytes.byteLength)}).`);
+  } catch (error) {
+    console.error(error);
+    toast("The PDF could not be converted. Password-protected files are not supported.", "error");
+  } finally { setBusy(false); }
+}
+
+setupDropzone("docx", loadDocxFile);
+$("#docx-reset").addEventListener("click", resetDocx);
+$("#docx-run").addEventListener("click", runDocxConversion);
+$("#docx-output-name").addEventListener("blur", getDocxOutputName);
+window.lucide?.createIcons();
