@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -11,7 +11,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
     <link rel="preconnect" href="https://cdn.jsdelivr.net" />
-    <link rel="stylesheet" href="styles.css?v=3.2" />
+    <link rel="stylesheet" href="styles.css?v=3.3" />
     <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
@@ -50,6 +50,10 @@
           <button class="tool-tab" role="tab" aria-selected="false" aria-controls="docx-panel" id="docx-tab" data-tool="docx">
             <span class="tab-icon violet"><i data-lucide="file-type-2"></i></span>
             <span><strong>PDF to Word</strong><small>Convert to editable DOCX</small></span>
+          </button>
+          <button class="tool-tab" role="tab" aria-selected="false" aria-controls="img-panel" id="img-tab" data-tool="img">
+            <span class="tab-icon teal"><i data-lucide="image-up"></i></span>
+            <span><strong>Image to PDF</strong><small>Turn pictures into a PDF</small></span>
           </button>
         </nav>
 
@@ -210,6 +214,40 @@
               </div>
             </div>
           </article>
+          <article class="tool-panel" id="img-panel" role="tabpanel" aria-labelledby="img-tab" hidden>
+            <div class="panel-heading">
+              <div><span class="step">05</span><h2>Image to PDF</h2></div>
+              <p>Add one or more images, arrange the order, and download a single PDF.</p>
+            </div>
+            <div class="dropzone" data-dropzone="img" tabindex="0" role="button" aria-label="Select images to convert">
+              <input id="img-input" type="file" accept="image/*" multiple hidden />
+              <div class="drop-icon"><i data-lucide="image-plus"></i></div>
+              <strong>Drop images here</strong>
+              <span>or click to choose files</span>
+              <small>JPG · PNG · WEBP · GIF · BMP</small>
+            </div>
+            <div id="img-work" class="work-area hidden">
+              <div class="work-toolbar">
+                <span id="img-count">0 images</span>
+                <span class="toolbar-actions"><button class="text-button" id="img-add"><i data-lucide="plus"></i>Add more</button><button class="text-button danger" id="img-reset"><i data-lucide="trash-2"></i>Clear all</button></span>
+              </div>
+              <div id="img-list" class="compress-file-list" aria-live="polite"></div>
+              <div class="merge-compression-bar">
+                <span class="compression-bar-label"><i data-lucide="ruler"></i><span>Page size:</span></span>
+                <div class="compression-options" role="radiogroup" aria-label="Page size">
+                  <label class="comp-radio selected"><input type="radio" name="img-page" value="fit" checked /><span>Fit to image</span></label>
+                  <label class="comp-radio"><input type="radio" name="img-page" value="a4" /><span>A4 with margin</span></label>
+                </div>
+              </div>
+              <div class="tool-footer">
+                <label class="output-name-field" for="img-output-name">
+                  <span>Output filename</span>
+                  <span class="filename-control"><input id="img-output-name" type="text" value="Resolution of complaints Gujar khan" maxlength="120" autocomplete="off" spellcheck="false" /><span>.pdf</span></span>
+                </label>
+                <button class="primary-button" id="img-run" disabled><i data-lucide="file-image"></i>Create PDF</button>
+              </div>
+            </div>
+          </article>
         </section>
 
         <section class="trust-strip" aria-label="Privacy and compatibility">
@@ -225,8 +263,10 @@
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
     <div id="busy" class="busy" hidden><div class="busy-card"><span class="spinner"></span><strong id="busy-title">Working on your PDF…</strong><span id="busy-detail">This can take a moment.</span><div class="progress-track"><span id="busy-progress"></span></div></div></div>
 
-    <script type="module" src="app.js?v=3.2"></script>
+    <script type="module" src="app.js?v=3.4"></script>
   </body>
 </html>
+
+
 
 

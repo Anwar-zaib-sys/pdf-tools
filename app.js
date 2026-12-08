@@ -82,21 +82,21 @@ function switchTool(tool) {
   });
 }
 
-function setupDropzone(name, onFiles) {
+function setupDropzone(name, onFiles, filter = validPdfFiles) {
   const zone = $(`[data-dropzone="${name}"]`);
   const input = $(`#${name}-input`);
   zone.addEventListener("click", () => input.click());
   zone.addEventListener("keydown", (event) => {
     if (event.key === "Enter" || event.key === " ") { event.preventDefault(); input.click(); }
   });
-  input.addEventListener("change", () => { onFiles(validPdfFiles(input.files)); input.value = ""; });
+  input.addEventListener("change", () => { onFiles(filter(input.files)); input.value = ""; });
   ["dragenter", "dragover"].forEach((eventName) => zone.addEventListener(eventName, (event) => {
     event.preventDefault(); zone.classList.add("dragover");
   }));
   ["dragleave", "drop"].forEach((eventName) => zone.addEventListener(eventName, (event) => {
     event.preventDefault(); zone.classList.remove("dragover");
   }));
-  zone.addEventListener("drop", (event) => onFiles(validPdfFiles(event.dataTransfer.files)));
+  zone.addEventListener("drop", (event) => onFiles(filter(event.dataTransfer.files)));
 }
 
 async function inspectPdf(file) {
@@ -769,4 +769,122 @@ setupDropzone("docx", loadDocxFile);
 $("#docx-reset").addEventListener("click", resetDocx);
 $("#docx-run").addEventListener("click", runDocxConversion);
 $("#docx-output-name").addEventListener("blur", getDocxOutputName);
+window.lucide?.createIcons();
+
+/* ---------- Image to PDF ---------- */
+state.imgFiles = [];
+
+function loadImgFiles(files) {
+  const images = files.filter((f) => f.type.startsWith("image/") || /\.(jpe?g|png|webp|gif|bmp)$/i.test(f.name));
+  if (images.length !== files.length) toast("Only image files can be used here.", "error");
+  images.forEach((file) => state.imgFiles.push({ id: crypto.randomUUID(), file, url: URL.createObjectURL(file) }));
+  renderImgList();
+}
+
+function renderImgList() {
+  const list = $("#img-list");
+  list.innerHTML = "";
+  const total = state.imgFiles.length;
+  state.imgFiles.forEach((item, index) => {
+    const row = document.createElement("div");
+    row.className = "img-file-row";
+    row.innerHTML = `<span class="img-index">${index + 1}</span><img class="img-thumb" src="${item.url}" alt="" /><span class="file-meta"><strong title="${escapeHtml(item.file.name)}">${escapeHtml(item.file.name)}</strong></span><span class="muted">${formatBytes(item.file.size)}</span><span class="row-actions"><button class="icon-button up" aria-label="Move up" ${index === 0 ? "disabled" : ""}><i data-lucide="chevron-up"></i></button><button class="icon-button down" aria-label="Move down" ${index === total - 1 ? "disabled" : ""}><i data-lucide="chevron-down"></i></button><button class="icon-button del" aria-label="Remove"><i data-lucide="x"></i></button></span>`;
+    row.querySelector(".up").addEventListener("click", () => moveImg(index, index - 1));
+    row.querySelector(".down").addEventListener("click", () => moveImg(index, index + 1));
+    row.querySelector(".del").addEventListener("click", () => {
+      URL.revokeObjectURL(item.url);
+      state.imgFiles = state.imgFiles.filter((e) => e.id !== item.id);
+      renderImgList();
+    });
+    list.appendChild(row);
+  });
+  const totalBytes = state.imgFiles.reduce((s, i) => s + i.file.size, 0);
+  $("#img-count").textContent = `${total} image${total === 1 ? "" : "s"} · ${formatBytes(totalBytes)}`;
+  $("#img-run").disabled = total === 0;
+  $("#img-work").classList.toggle("hidden", total === 0);
+  $("[data-dropzone='img']").classList.toggle("hidden", total > 0);
+  window.lucide?.createIcons();
+}
+
+function moveImg(from, to) {
+  if (to < 0 || to >= state.imgFiles.length) return;
+  const [moved] = state.imgFiles.splice(from, 1);
+  state.imgFiles.splice(to, 0, moved);
+  renderImgList();
+}
+
+function resetImg() {
+  state.imgFiles.forEach((i) => URL.revokeObjectURL(i.url));
+  state.imgFiles = [];
+  renderImgList();
+}
+
+function getImgOutputName() {
+  const input = $("#img-output-name");
+  const base = sanitizeBaseName(input.value);
+  input.value = base;
+  return `${base}.pdf`;
+}
+
+// Decode (respecting EXIF rotation) and re-encode as PNG or JPEG for pdf-lib.
+async function imageToEmbeddable(file) {
+  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+  const maxSide = 4000;
+  const ratio = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(bitmap.width * ratio));
+  canvas.height = Math.max(1, Math.round(bitmap.height * ratio));
+  const isPng = file.type === "image/png";
+  const context = canvas.getContext("2d");
+  if (!isPng) { context.fillStyle = "white"; context.fillRect(0, 0, canvas.width, canvas.height); }
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close?.();
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, isPng ? "image/png" : "image/jpeg", 0.92));
+  if (!blob) throw new Error("Image conversion failed");
+  return { bytes: await blob.arrayBuffer(), isPng, width: canvas.width, height: canvas.height };
+}
+
+async function createPdfFromImages() {
+  if (!state.imgFiles.length) return;
+  const mode = $("input[name='img-page']:checked")?.value || "fit";
+  setBusy(true, "Creating PDF…", "Reading the first image.", 5);
+  try {
+    const output = await PDFDocument.create();
+    output.setProducer("PDF Bench");
+    for (let i = 0; i < state.imgFiles.length; i++) {
+      const { file } = state.imgFiles[i];
+      updateBusy(`Adding ${file.name}`, 5 + (i / state.imgFiles.length) * 88);
+      const data = await imageToEmbeddable(file);
+      const image = data.isPng ? await output.embedPng(data.bytes) : await output.embedJpg(data.bytes);
+      if (mode === "a4") {
+        const landscape = data.width > data.height;
+        const pw = landscape ? 841.89 : 595.28, ph = landscape ? 595.28 : 841.89, margin = 28;
+        const scale = Math.min((pw - margin * 2) / data.width, (ph - margin * 2) / data.height);
+        const w = data.width * scale, h = data.height * scale;
+        output.addPage([pw, ph]).drawImage(image, { x: (pw - w) / 2, y: (ph - h) / 2, width: w, height: h });
+      } else {
+        // 1 image pixel = 0.75pt (96 dpi), capped to a sensible page size.
+        const cap = Math.min(1, 1400 / Math.max(data.width * 0.75, data.height * 0.75));
+        const w = data.width * 0.75 * cap, h = data.height * 0.75 * cap;
+        output.addPage([w, h]).drawImage(image, { x: 0, y: 0, width: w, height: h });
+      }
+    }
+    updateBusy("Creating your download…", 96);
+    const bytes = await output.save({ useObjectStreams: true });
+    downloadBytes(bytes, getImgOutputName());
+    toast(`PDF downloaded (${formatBytes(bytes.byteLength)}).`);
+  } catch (error) {
+    console.error(error);
+    toast("One of those images could not be converted.", "error");
+  } finally { setBusy(false); }
+}
+
+setupDropzone("img", loadImgFiles, (list) => [...list]);
+$("#img-add").addEventListener("click", () => $("#img-input").click());
+$("#img-reset").addEventListener("click", resetImg);
+$("#img-run").addEventListener("click", createPdfFromImages);
+$("#img-output-name").addEventListener("blur", getImgOutputName);
+$$(`input[name="img-page"]`).forEach((input) => input.addEventListener("change", () => {
+  $$(".comp-radio", $("#img-panel")).forEach((card) => card.classList.toggle("selected", card.contains($("input[name='img-page']:checked"))));
+}));
 window.lucide?.createIcons();
